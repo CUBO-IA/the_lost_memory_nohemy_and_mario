@@ -47,6 +47,7 @@ export class SoloSession extends Emitter implements Session {
 
   constructor(fresh: boolean) {
     super();
+    CLOCK.offset = 0; // el reloj de una partida coop anterior desfasaría al jefe
     if (!fresh) {
       try {
         const saved = JSON.parse(localStorage.getItem(SOLO_KEY) ?? 'null');
@@ -91,6 +92,7 @@ export class CoopSession extends Emitter implements Session {
   connect(code: string, world: World | null): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false;
+      let failed = false;
       const last = lastCoop();
       if (!this.token && last?.token && code && last.code === code.toUpperCase()) this.token = last.token;
       const open = (): void => {
@@ -99,7 +101,6 @@ export class CoopSession extends Emitter implements Session {
         const socket = new WebSocket(import.meta.env.VITE_WS_URL || `${proto}://${location.host}/ws`);
         this.socket = socket;
         socket.onopen = () => {
-          this.retry = 0;
           // Al reconectar manda su ficha y una copia del estado, por si el servidor se reinició.
           socket.send(JSON.stringify({
             type: 'join',
@@ -118,6 +119,7 @@ export class CoopSession extends Emitter implements Session {
             this.server = msg.server ?? '';
             this.online = true;
             this.ready = true;
+            this.retry = 0;
             // La ficha va por pestaña (sessionStorage): así dos pestañas del mismo navegador pueden ser los dos jugadores.
             try { sessionStorage.setItem(COOP_KEY, JSON.stringify({ code: this.code, world: this.world, token: this.token })); } catch { /* ignorar */ }
             try { localStorage.setItem(COOP_KEY, JSON.stringify({ code: this.code, world: this.world })); } catch { /* ignorar */ }
@@ -131,7 +133,7 @@ export class CoopSession extends Emitter implements Session {
           } else if (msg.type === 'kicked') {
             this.kicked = true;
           } else if (msg.type === 'error') {
-            if (!settled) { settled = true; reject(new Error(msg.message)); }
+            if (!settled) { settled = true; failed = true; socket.close(); reject(new Error(msg.message)); }
             else console.warn('[partida]', msg.message);
           }
         };
@@ -139,7 +141,7 @@ export class CoopSession extends Emitter implements Session {
           this.online = false;
           this.emit();
           if (!settled) { settled = true; reject(new Error('No se pudo conectar con el servidor de partidas.')); return; }
-          if (this.kicked) return;
+          if (this.kicked || failed) return;
           // Reconexión automática a la misma partida y el mismo mundo.
           this.retry = Math.min(this.retry + 1, 5);
           window.setTimeout(open, 500 * this.retry);

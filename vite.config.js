@@ -8,7 +8,7 @@ export default defineConfig({
     {
       name: 'rescate-multijugador',
       configureServer(server) {
-        if (server.httpServer) attachLobby(server.httpServer);
+        if (server.httpServer) attachLobby(server.httpServer, { allowDebug: true });
       },
       configurePreviewServer(server) {
         if (server.httpServer) attachLobby(server.httpServer);
