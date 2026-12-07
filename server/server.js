@@ -19,7 +19,9 @@ const types = {
 };
 
 const server = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent((req.url || '/').split('?')[0])).replace(/^([/\\])+/, '');
+  let decoded;
+  try { decoded = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400).end('URL no válida'); return; }
+  const path = normalize(decoded).replace(/^([/\\])+/, '');
   let file = join(root, path || 'index.html');
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   try {
@@ -36,5 +38,5 @@ const server = createServer(async (req, res) => {
   }
 });
 
-attachLobby(server);
+attachLobby(server, { allowDebug: process.env.ALLOW_DEBUG === '1' });
 server.listen(port, '0.0.0.0', () => console.log(`El Rescate del Contexto en http://localhost:${port}`));

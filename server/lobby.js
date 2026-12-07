@@ -82,8 +82,8 @@ function send(socket, message) {
 }
 
 /** Engancha el servidor de partidas a un servidor HTTP existente, en la ruta /ws. */
-export function attachLobby(httpServer) {
-  const wss = new WebSocketServer({ noServer: true });
+export function attachLobby(httpServer, { allowDebug = false } = {}) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   httpServer.on('upgrade', (request, socket, head) => {
     if (!request.url || !request.url.startsWith('/ws')) return;
@@ -99,8 +99,10 @@ export function attachLobby(httpServer) {
     ws.on('message', (raw) => {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'join') {
+        if (session) return; // esta conexión ya está en una partida
         const wanted = WORLDS.includes(msg.world) ? msg.world : null;
         let code = typeof msg.code === 'string' ? msg.code.toUpperCase().trim() : '';
         if (!code) {
@@ -138,6 +140,8 @@ export function attachLobby(httpServer) {
       }
 
       if (msg.type === 'action' && session && world) {
+        // `debug-boss` salta todo el juego: solo en desarrollo o con ALLOW_DEBUG=1.
+        if (!allowDebug && msg.action?.type === 'debug-boss') return;
         if (reduce(session.state, world, msg.action)) broadcast(session);
       }
     });
